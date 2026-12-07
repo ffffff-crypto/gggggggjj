@@ -24,6 +24,12 @@ jobs:
           unzip -q Dust3D-Android-Port-r6.zip -d project
           ls project
 
+      - name: Patch sources for Android
+        run: |
+          grep -rl "std::clamp(m_moveToPosition" project --include=*.cc | \
+            xargs sed -i 's/std::clamp(m_moveToPosition/std::clamp<double>(m_moveToPosition/g'
+          grep -rn "std::clamp<double>" project --include=*.cc
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -75,6 +81,7 @@ jobs:
           echo "Project:    $PRO"
 
       - name: Configure (qmake)
+        shell: bash
         run: |
           mkdir -p "$GITHUB_WORKSPACE/build"
           cd "$GITHUB_WORKSPACE/build"
@@ -84,11 +91,18 @@ jobs:
               ANDROID_ABIS=arm64-v8a 2>&1 | tee "$GITHUB_WORKSPACE/qmake.log"
 
       - name: Compile
+        shell: bash
         run: |
           cd "$GITHUB_WORKSPACE/build"
-          make -j"$(nproc)" 2>&1 | tee "$GITHUB_WORKSPACE/make.log"
+          make -k -j"$(nproc)" 2>&1 | tee "$GITHUB_WORKSPACE/make.log"
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          grep -E "error:|Error [0-9]|undefined reference" make.log | head -n 60 || true
 
       - name: Package APK
+        shell: bash
         run: |
           cd "$GITHUB_WORKSPACE/build"
           make apk 2>&1 | tee "$GITHUB_WORKSPACE/apk.log"
